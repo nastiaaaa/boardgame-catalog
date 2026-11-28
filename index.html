@@ -7,6 +7,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@800&family=Fredoka:wght@600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/style.css">
     <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="db.js" defer></script>
     <script src="script.js" defer></script>
 </head>
 <body>
@@ -49,6 +50,7 @@
                 <input type="text" v-model.trim="newGame.title" placeholder="Назва гри" required>
                 <input type="number" v-model.number="newGame.minPlayers" placeholder="Мін. гравців" min="1" required>
                 <input type="number" v-model.number="newGame.maxPlayers" placeholder="Макс. гравців" min="1" required>
+                <input type="number" v-model.number="newGame.duration" placeholder="Тривалість, хв" min="1">
                 <select v-model="newGame.genre" required>
                     <option value="" disabled>Оберіть жанр</option>
                     <option value="Стратегічна">Стратегічна</option>
@@ -57,6 +59,10 @@
                     <option value="Дитяча">Дитяча</option>
                     <option value="Паті-гейм">Паті-гейм</option>
                 </select>
+                <label class="checkbox-label">
+                    <input type="checkbox" v-model="newGame.owned">
+                    Є в колекції
+                </label>
                 <button type="submit" class="btn-filter">Додати</button>
             </form>
             <p v-if="formError" style="color: #ff3333; font-weight: bold; margin-top: 10px;">
@@ -66,6 +72,11 @@
 
         <section id="games-section">
             <h2>Ігри</h2>
+            <p class="storage-info">Сховище даних: <strong>{{ storageLabel }}</strong></p>
+
+            <p v-if="dbError" class="message message-error">{{ dbError }}</p>
+            <p v-if="infoMessage" class="message message-info">{{ infoMessage }}</p>
+
             <button @click="loadData" :disabled="isLoading" class="btn-filter" style="margin-bottom: 15px;">
                 Оновити дані
             </button>
@@ -86,12 +97,18 @@
                 <game-card
                     v-for="game in filteredGames"
                     :key="game.id"
+                    :id="game.id"
                     :title="game.title"
                     :min-players="game.minPlayers"
                     :max-players="game.maxPlayers"
+                    :duration="game.duration"
                     :genre="game.genre"
+                    :owned="game.owned"
                     :completed="game.completed"
                     @filter="filterByGenre"
+                    @toggle-played="togglePlayed"
+                    @toggle-owned="toggleOwned"
+                    @delete="removeGame"
                 ></game-card>
             </div>
         </section>

@@ -7,13 +7,16 @@ const API_URL = 'https://jsonplaceholder.typicode.com/todos?userId=1';
 
 const GameCard = {
     props: {
+        id: { type: Number, required: true },
         title: { type: String, required: true },
         minPlayers: { type: Number, required: true },
         maxPlayers: { type: Number, required: true },
+        duration: { type: Number, default: 0 },
         genre: { type: String, required: true },
-        completed: { type: Boolean, default: undefined }
+        owned: { type: Boolean, default: false },
+        completed: { type: Boolean, default: false }
     },
-    emits: ['filter'],
+    emits: ['filter', 'toggle-played', 'toggle-owned', 'delete'],
     computed: {
         //Локальна перевірка, чи підходить гра для 4 гравців
         fitsFourPlayers() {
@@ -21,7 +24,7 @@ const GameCard = {
         }
     },
     template: `
-        <article class="game-card" :class="{ fits: fitsFourPlayers }">
+        <article class="game-card" :class="{ fits: fitsFourPlayers, played: completed }">
             <h3>{{ title }}</h3>
             <p 
                 class="game-genre" 
@@ -30,10 +33,27 @@ const GameCard = {
             >
                 Жанр: <span>{{ genre }}</span>
             </p>
-            <p class="player-badge">{{ minPlayers }}-{{ maxPlayers }} гравців</p>
-            <p v-if="completed !== undefined" class="game-status">
+            <div class="badges">
+                <span class="player-badge">{{ minPlayers }}-{{ maxPlayers }} гравців</span>
+                <span v-if="duration" class="player-badge duration-badge">⏱ {{ duration }} хв</span>
+            </div>
+            <p class="game-status">
                 {{ completed ? '✅ Вже зіграно' : '❌ Ще не зіграно' }}
             </p>
+            <p class="game-owned">
+                {{ owned ? '📦 Є в колекції' : '🛒 Немає в колекції' }}
+            </p>
+            <div class="card-actions">
+                <button type="button" class="btn-card btn-played" @click="$emit('toggle-played', id)">
+                    {{ completed ? 'Зняти «зіграно»' : 'Позначити зіграною' }}
+                </button>
+                <button type="button" class="btn-card" @click="$emit('toggle-owned', id)">
+                    {{ owned ? 'Прибрати з колекції' : 'Додати в колекцію' }}
+                </button>
+                <button type="button" class="btn-card btn-delete" @click="$emit('delete', id)" title="Видалити гру">
+                    🗑 Видалити
+                </button>
+            </div>
         </article>
     `
 };
@@ -52,11 +72,16 @@ const app = Vue.createApp({
             isLoading: false,
             apiError: '',
             formError: '',
+            dbError: '',        //повідомлення, якщо IndexedDB недоступна
+            infoMessage: '',    //повідомлення про міграцію тощо
+            useIndexedDB: false, //true - дані читаються з IndexedDB, false - з localStorage
             newGame: {
                 title: '',
                 minPlayers: null,
                 maxPlayers: null,
-                genre: ''
+                duration: null,
+                genre: '',
+                owned: false
             }
         };
     },
@@ -73,13 +98,64 @@ const app = Vue.createApp({
 
                 return matchesPlayers && matchesGenre;
             });
+        },
+
+        storageLabel() {
+            return this.useIndexedDB
+                ? `IndexedDB (${DB_NAME} → ${STORE_NAME})`
+                : 'localStorage (резервний режим)';
         }
     },
+
     methods: {
         //Обробник події filter(genre) від дочірнього компонента GameCard
         filterByGenre(genre) {
             //Повторний клік по тому ж жанру скидає фільтр, інакше - встановлює новий
             this.selectedGenre = (this.selectedGenre === genre) ? '' : genre;
+        },
+
+        //Сортування: щойно додані ігри - зверху, ігри з API - за id
+        sortGames(items) {
+            return items.slice().sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0) || a.id - b.id);
+        },
+
+        //Джерело даних для рендеру - результат await getAllItems()
+        async refreshGames() {
+            if (this.useIndexedDB) {
+                const items = await getAllItems();
+                this.games = this.sortGames(items);
+            }
+            //Синхронна резервна копія в localStorage після кожної зміни
+            saveToLocalStorage(this.games.map(normalizeGame));
+        },
+
+        //Ініціалізація сховища під час монтування
+        async initStorage() {
+            try {
+                //Відкриття бази (створення object store при першому запуску)
+                await openDB();
+                this.useIndexedDB = true;
+
+                //Одноразове перенесення даних із localStorage
+                const migrated = await migrateFromLocalStorage();
+                if (migrated > 0) {
+                    this.infoMessage = `Перенесено ${migrated} ігор з localStorage в IndexedDB.`;
+                }
+
+                await this.refreshGames();
+            } catch (error) {
+                //IndexedDB недоступна - зрозуміле повідомлення + робота через localStorage
+                console.error('Помилка відкриття IndexedDB:', error);
+                this.useIndexedDB = false;
+                this.dbError = 'Локальна база даних (IndexedDB) недоступна - можливо, увімкнено режим ' +
+                    'приватного перегляду. Дані тимчасово зберігатимуться в localStorage.';
+                this.games = this.sortGames(loadFromLocalStorage().map(normalizeGame));
+            }
+
+            //Перший запуск: сховище порожнє - завантажуємо стартовий список з API
+            if (this.games.length === 0) {
+                await this.loadData();
+            }
         },
 
         //Завантаження даних з API
@@ -95,17 +171,33 @@ const app = Vue.createApp({
 
                 const data = await response.json();
                 const sampleGenres = ['Стратегічна', 'Сімейна', 'Карткова', 'Дитяча', 'Паті-гейм'];
+                const sampleDurations = [30, 45, 60, 90, 120];
 
                 //Кожен об'єкт отримує унікальний id для :key у v-for
-                this.games = data.map((item, index) => ({
+                const apiGames = data.map((item, index) => ({
                     id: item.id,
                     title: item.title,
                     completed: item.completed,
                     minPlayers: 2,
                     maxPlayers: 4,
+                    duration: sampleDurations[index % sampleDurations.length],
+                    owned: index % 2 === 0,
                     //Призначення різноманітних жанрів для зручної перевірки фільтрації за жанром
-                    genre: sampleGenres[index % sampleGenres.length]
+                    genre: sampleGenres[index % sampleGenres.length],
+                    addedAt: 0
                 }));
+
+                //Додаємо лише ті ігри, яких ще немає в сховищі,
+                //щоб не затерти статуси «зіграно»/«в колекції», змінені користувачем
+                const existingIds = new Set(this.games.map(game => game.id));
+                const newGames = apiGames.filter(game => !existingIds.has(game.id));
+
+                if (this.useIndexedDB) {
+                    await addItems(newGames);
+                } else {
+                    this.games = this.sortGames([...this.games, ...newGames]);
+                }
+                await this.refreshGames();
             } catch (error) {
                 this.apiError = 'Не вдалося завантажити ігри. Перевірте з\'єднання з інтернетом або спробуйте пізніше.';
                 console.error('Деталі помилки:', error);
@@ -114,8 +206,65 @@ const app = Vue.createApp({
             }
         },
 
-        //Додавання нової гри в реактивний масив
-        addGame() {
+        //Збереження (створення або оновлення) однієї гри
+        async saveGame(game) {
+            const plainGame = normalizeGame(game); //звичайний об'єкт без Vue Proxy
+            if (this.useIndexedDB) {
+                await updateItem(plainGame); //put: той самий id -> оновлення без дубліката
+            } else {
+                const index = this.games.findIndex(item => item.id === plainGame.id);
+                if (index === -1) {
+                    this.games.unshift(plainGame);
+                } else {
+                    this.games.splice(index, 1, plainGame);
+                }
+            }
+            await this.refreshGames();
+        },
+
+        //UPDATE (сценарій варіанту 4): перемикання статусу «зіграно»
+        async togglePlayed(id) {
+            const game = this.games.find(item => item.id === id);
+            if (!game) return;
+            try {
+                await this.saveGame({ ...game, completed: !game.completed });
+            } catch (error) {
+                console.error('Не вдалося оновити гру:', error);
+                this.dbError = 'Не вдалося зберегти зміну статусу гри.';
+            }
+        },
+
+        //UPDATE: перемикання «є в колекції»
+        async toggleOwned(id) {
+            const game = this.games.find(item => item.id === id);
+            if (!game) return;
+            try {
+                await this.saveGame({ ...game, owned: !game.owned });
+            } catch (error) {
+                console.error('Не вдалося оновити гру:', error);
+                this.dbError = 'Не вдалося зберегти зміну гри.';
+            }
+        },
+
+        //DELETE: видалення гри зі сховища та зі списку на екрані
+        async removeGame(id) {
+            const game = this.games.find(item => item.id === id);
+            if (!game || !confirm(`Видалити гру «${game.title}»?`)) return;
+            try {
+                if (this.useIndexedDB) {
+                    await deleteItem(id);
+                } else {
+                    this.games = this.games.filter(item => item.id !== id);
+                }
+                await this.refreshGames();
+            } catch (error) {
+                console.error('Не вдалося видалити гру:', error);
+                this.dbError = 'Не вдалося видалити гру.';
+            }
+        },
+
+        //CREATE: додавання нової гри в реактивний масив
+        async addGame() {
             if (this.newGame.minPlayers > this.newGame.maxPlayers) {
                 this.formError = 'Помилка: Мінімальна кількість гравців не може бути більшою за максимальну!';
                 return;
@@ -123,14 +272,23 @@ const app = Vue.createApp({
 
             this.formError = '';
 
-            this.games.unshift({
-                id: Date.now(), //Унікальний id для :key
-                title: this.newGame.title,
-                minPlayers: this.newGame.minPlayers,
-                maxPlayers: this.newGame.maxPlayers,
-                genre: this.newGame.genre,
-                completed: false
+            try {
+                await this.saveGame({
+                    id: Date.now(), //Унікальний id - ключ запису в IndexedDB
+                    title: this.newGame.title,
+                    minPlayers: this.newGame.minPlayers,
+                    maxPlayers: this.newGame.maxPlayers,
+                    duration: this.newGame.duration || 0,
+                    genre: this.newGame.genre,
+                    owned: this.newGame.owned,
+                    completed: false,
+                addedAt: Date.now()
             });
+            } catch (error) {
+                console.error('Не вдалося додати гру:', error);
+                this.formError = 'Не вдалося зберегти гру в локальному сховищі.';
+                return;
+            }
 
             // Скидання фільтрів та очищення форми
             this.selectedPlayers = 'all';
@@ -139,13 +297,15 @@ const app = Vue.createApp({
                 title: '',
                 minPlayers: null,
                 maxPlayers: null,
-                genre: ''
+                duration: null,
+                genre: '',
+                owned: false
             };
         }
     },
     //Первинне завантаження даних при монтуванні компонента
     mounted() {
-        this.loadData();
+        this.initStorage();
     }
 })
 app.config.devtools = true;

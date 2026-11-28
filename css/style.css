@@ -285,3 +285,115 @@ footer {
         grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
     }
 }
+
+.storage-info {
+    color: #ffffff;
+    margin: 10px 0 15px;
+    font-size: 1rem;
+}
+
+.storage-info strong {
+    color: #ffc800;
+}
+
+.message {
+    font-weight: bold;
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: #ffffff;
+}
+
+.message-error {
+    color: #ff3333;
+    border: 2px solid #ff3333;
+}
+
+.message-info {
+    color: #049286;
+    border: 2px solid #05b3a4;
+}
+
+.checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: bold;
+    cursor: pointer;
+    min-height: 44px;
+}
+
+form .checkbox-label input {
+    width: 22px;
+    min-height: 22px;
+    height: 22px;
+    flex: none;
+    accent-color: #05b3a4;
+    cursor: pointer;
+}
+
+.badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.badges .player-badge {
+    margin-bottom: 0;
+}
+
+.duration-badge {
+    background-color: #e8d4f5;
+}
+
+.game-owned {
+    font-weight: bold;
+    margin-top: 0;
+}
+
+.game-card.played h3 {
+    text-decoration: line-through;
+    text-decoration-color: #05b3a4;
+}
+
+.card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.btn-card {
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding: 6px 10px;
+    border: 2px solid #05b3a4;
+    background: #ffffff;
+    color: #000000;
+    border-radius: 6px;
+    font-weight: bold;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+}
+
+.btn-card:hover {
+    background-color: rgba(5, 179, 164, 0.15);
+}
+
+.btn-played {
+    background-color: #05b3a4;
+}
+
+.btn-played:hover {
+    background-color: #049286;
+}
+
+.btn-delete {
+    border-color: #ff3333;
+    color: #cc0000;
+}
+
+.btn-delete:hover {
+    background-color: rgba(255, 51, 51, 0.12);
+}
