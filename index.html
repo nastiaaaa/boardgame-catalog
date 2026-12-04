@@ -91,9 +91,24 @@
 
             <p v-if="!isLoading && !apiError" id="games-count">
                 Кількість ігор у списку: {{ filteredGames.length }}
-            </p> 
+            </p>
+
+            <p v-if="gameOfDay && !isLoading" class="game-of-day-info">
+                🎲 Гра дня: <strong>{{ gameOfDay.title }}</strong>
+                <button type="button" class="btn-card btn-animation" @click="animationPaused = !animationPaused">
+                    {{ animationPaused ? '▶ Увімкнути анімацію' : '⏸ Зупинити анімацію' }}
+                </button>
+            </p>
             
-            <div id="games-list" v-if="!isLoading">
+            <transition-group
+                name="card"
+                tag="div"
+                id="games-list"
+                v-if="!isLoading"
+                appear
+                :class="{ 'animation-paused': animationPaused }"
+                @before-leave="fixCardPosition"
+            >
                 <game-card
                     v-for="game in filteredGames"
                     :key="game.id"
@@ -105,12 +120,13 @@
                     :genre="game.genre"
                     :owned="game.owned"
                     :completed="game.completed"
+                    :is-game-of-day="gameOfDay !== null && game.id === gameOfDay.id"
                     @filter="filterByGenre"
                     @toggle-played="togglePlayed"
                     @toggle-owned="toggleOwned"
                     @delete="removeGame"
                 ></game-card>
-            </div>
+            </transition-group>
         </section>
     </main>
 

@@ -14,7 +14,8 @@ const GameCard = {
         duration: { type: Number, default: 0 },
         genre: { type: String, required: true },
         owned: { type: Boolean, default: false },
-        completed: { type: Boolean, default: false }
+        completed: { type: Boolean, default: false },
+        isGameOfDay: { type: Boolean, default: false } //true - картка «гра дня» (pulse-анімація)
     },
     emits: ['filter', 'toggle-played', 'toggle-owned', 'delete'],
     computed: {
@@ -24,7 +25,8 @@ const GameCard = {
         }
     },
     template: `
-        <article class="game-card" :class="{ fits: fitsFourPlayers, played: completed }">
+        <article class="game-card" :class="{ fits: fitsFourPlayers, played: completed, 'game-of-day': isGameOfDay }">
+            <span v-if="isGameOfDay" class="day-badge">🎲 Гра дня</span>
             <h3>{{ title }}</h3>
             <p 
                 class="game-genre" 
@@ -58,6 +60,9 @@ const GameCard = {
     `
 };
 
+//Позиції карток до зміни списку (для плавного зникнення картки при фільтрації)
+const cardPositions = new Map();
+
 //Створення головного Vue-застосунку
 const app = Vue.createApp({
     components: {
@@ -75,6 +80,7 @@ const app = Vue.createApp({
             dbError: '',        //повідомлення, якщо IndexedDB недоступна
             infoMessage: '',    //повідомлення про міграцію тощо
             useIndexedDB: false, //true - дані читаються з IndexedDB, false - з localStorage
+            animationPaused: false, //true - pulse-анімація «гри дня» на паузі (animation-play-state)
             newGame: {
                 title: '',
                 minPlayers: null,
@@ -100,10 +106,40 @@ const app = Vue.createApp({
             });
         },
 
+        //«Гра дня» обирається з реальних даних каталогу (масив games з IndexedDB):
+        //кандидати - ще не зіграні ігри (якщо зіграно все - весь список).
+        //Номер дня однаковий протягом доби, тому гра не змінюється при перезавантаженні,
+        //а коли користувач позначає її зіграною - підсвічування переходить на іншу гру.
+        gameOfDay() {
+            const notPlayed = this.games.filter(game => !game.completed);
+            const candidates = notPlayed.length ? notPlayed : this.games;
+            if (candidates.length === 0) return null;
+
+            const dayNumber = Math.floor(Date.now() / (24 * 60 * 60 * 1000));
+            return candidates[dayNumber % candidates.length];
+        },
+
         storageLabel() {
             return this.useIndexedDB
                 ? `IndexedDB (${DB_NAME} → ${STORE_NAME})`
                 : 'localStorage (резервний режим)';
+        }
+    },
+
+    watch: {
+        //Watcher спрацьовує до перемальовування списку, тому тут запам'ятовуємо
+        //позиції всіх карток. У хуку before-leave вимірювати вже пізно: картки, що
+        //зникають, стають position: absolute по черзі, і сусідні встигають зсунутися
+        filteredGames() {
+            cardPositions.clear();
+            document.querySelectorAll('#games-list > .game-card').forEach(el => {
+                cardPositions.set(el, {
+                    left: el.offsetLeft,
+                    top: el.offsetTop,
+                    width: el.offsetWidth,
+                    height: el.offsetHeight
+                });
+            });
         }
     },
 
@@ -112,6 +148,18 @@ const app = Vue.createApp({
         filterByGenre(genre) {
             //Повторний клік по тому ж жанру скидає фільтр, інакше - встановлює новий
             this.selectedGenre = (this.selectedGenre === genre) ? '' : genre;
+        },
+
+        //Хук transition-group перед зникненням картки: фіксуємо її розмір і позицію,
+        //бо в класі card-leave-active вона стає position: absolute (виходить із сітки),
+        //а решта карток плавно переїжджає на її місце (клас card-move)
+        fixCardPosition(el) {
+            const pos = cardPositions.get(el);
+            if (!pos) return;
+            el.style.width = `${pos.width}px`;
+            el.style.height = `${pos.height}px`;
+            el.style.left = `${pos.left}px`;
+            el.style.top = `${pos.top}px`;
         },
 
         //Сортування: щойно додані ігри - зверху, ігри з API - за id
@@ -187,8 +235,7 @@ const app = Vue.createApp({
                     addedAt: 0
                 }));
 
-                //Додаємо лише ті ігри, яких ще немає в сховищі,
-                //щоб не затерти статуси «зіграно»/«в колекції», змінені користувачем
+                //Додаємо лише ті ігри, яких ще немає в сховищі
                 const existingIds = new Set(this.games.map(game => game.id));
                 const newGames = apiGames.filter(game => !existingIds.has(game.id));
 
@@ -222,7 +269,7 @@ const app = Vue.createApp({
             await this.refreshGames();
         },
 
-        //UPDATE (сценарій варіанту 4): перемикання статусу «зіграно»
+        //Перемикання статусу «зіграно»
         async togglePlayed(id) {
             const game = this.games.find(item => item.id === id);
             if (!game) return;
@@ -234,7 +281,7 @@ const app = Vue.createApp({
             }
         },
 
-        //UPDATE: перемикання «є в колекції»
+        //Перемикання «є в колекції»
         async toggleOwned(id) {
             const game = this.games.find(item => item.id === id);
             if (!game) return;
@@ -246,7 +293,7 @@ const app = Vue.createApp({
             }
         },
 
-        //DELETE: видалення гри зі сховища та зі списку на екрані
+        //Видалення гри зі сховища та зі списку на екрані
         async removeGame(id) {
             const game = this.games.find(item => item.id === id);
             if (!game || !confirm(`Видалити гру «${game.title}»?`)) return;
@@ -263,7 +310,7 @@ const app = Vue.createApp({
             }
         },
 
-        //CREATE: додавання нової гри в реактивний масив
+        //Додавання нової гри в реактивний масив
         async addGame() {
             if (this.newGame.minPlayers > this.newGame.maxPlayers) {
                 this.formError = 'Помилка: Мінімальна кількість гравців не може бути більшою за максимальну!';
