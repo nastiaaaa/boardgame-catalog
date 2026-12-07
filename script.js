@@ -5,6 +5,49 @@
 //URL ендпоінта
 const API_URL = 'https://jsonplaceholder.typicode.com/todos?userId=1';
 
+//Таблиця маршрутів SPA. Обрано hash-based роутинг: шлях зберігається після # (index.html#/games/3),
+//тому застосунок працює без налаштування сервера, а F5 на будь-якій «сторінці» не дає 404.
+//path - патерн шляху (:id - параметр, ключ гри у сховищі "games" IndexedDB),
+//view - view-функція (метод застосунку), що показує свою «сторінку» в контейнері <main id="app">
+const routes = [
+    { path: '/', view: 'renderHome' },               //повний список ігор
+    { path: '/games/:id', view: 'renderGameDetail' }, //картка однієї гри з деталями
+    { path: '/owned', view: 'renderOwned' }          //лише ігри, що вже є в колекції (owned: true)
+];
+
+//Зіставляє шлях із патернами маршрутів і витягує значення параметрів (:id)
+function matchRoute(path) {
+    const pathParts = path.split('/').filter(Boolean);
+    for (const route of routes) {
+        const routeParts = route.path.split('/').filter(Boolean);
+        if (routeParts.length !== pathParts.length) continue;
+        const params = {};
+        const isMatch = routeParts.every((part, i) => {
+            if (part.startsWith(':')) {
+                params[part.slice(1)] = decodeURIComponent(pathParts[i]);
+                return true;
+            }
+            return part === pathParts[i];
+        });
+        if (isMatch) return { view: route.view, params };
+    }
+    return null; //маршрут не знайдено - сторінка «Не знайдено»
+}
+
+//Клієнтська навігація: змінюється лише хеш адреси, новий документ не запитується,
+//а подія hashchange викликає рендер потрібної «сторінки»
+function navigate(path) {
+    location.hash = path;
+}
+
+//Перехоплення кліків по внутрішніх посиланнях з атрибутом data-link (меню та картки)
+document.addEventListener('click', (event) => {
+    const link = event.target.closest('a[data-link]');
+    if (!link) return;
+    event.preventDefault();
+    navigate(link.getAttribute('href').slice(1)); //'#/games/3' -> '/games/3'
+});
+
 const GameCard = {
     props: {
         id: { type: Number, required: true },
@@ -15,7 +58,8 @@ const GameCard = {
         genre: { type: String, required: true },
         owned: { type: Boolean, default: false },
         completed: { type: Boolean, default: false },
-        isGameOfDay: { type: Boolean, default: false } //true - картка «гра дня» (pulse-анімація)
+        isGameOfDay: { type: Boolean, default: false }, //true - картка «гра дня» (pulse-анімація)
+        detailed: { type: Boolean, default: false } //true - картка на сторінці «/games/:id» (з деталями)
     },
     emits: ['filter', 'toggle-played', 'toggle-owned', 'delete'],
     computed: {
@@ -27,9 +71,12 @@ const GameCard = {
     template: `
         <article class="game-card" :class="{ fits: fitsFourPlayers, played: completed, 'game-of-day': isGameOfDay }">
             <span v-if="isGameOfDay" class="day-badge">🎲 Гра дня</span>
-            <h3>{{ title }}</h3>
-            <p 
-                class="game-genre" 
+            <h3>
+                <a v-if="!detailed" :href="'#/games/' + id" data-link class="card-link" title="Відкрити картку гри">{{ title }}</a>
+                <template v-else>{{ title }}</template>
+            </h3>
+            <p
+                class="game-genre"
                 @click="$emit('filter', genre)"
                 title="Натисніть, щоб відфільтрувати за цим жанром"
             >
@@ -39,6 +86,16 @@ const GameCard = {
                 <span class="player-badge">{{ minPlayers }}-{{ maxPlayers }} гравців</span>
                 <span v-if="duration" class="player-badge duration-badge">⏱ {{ duration }} хв</span>
             </div>
+            <dl v-if="detailed" class="game-details">
+                <dt>Кількість гравців</dt>
+                <dd>від {{ minPlayers }} до {{ maxPlayers }}</dd>
+                <dt>Тривалість партії</dt>
+                <dd>{{ duration ? duration + ' хв' : 'не вказано' }}</dd>
+                <dt>Для компанії з 4 гравців</dt>
+                <dd>{{ fitsFourPlayers ? 'підходить' : 'не підходить' }}</dd>
+                <dt>Ключ у сховищі «games»</dt>
+                <dd>{{ id }}</dd>
+            </dl>
             <p class="game-status">
                 {{ completed ? '✅ Вже зіграно' : '❌ Ще не зіграно' }}
             </p>
@@ -81,6 +138,10 @@ const app = Vue.createApp({
             infoMessage: '',    //повідомлення про міграцію тощо
             useIndexedDB: false, //true - дані читаються з IndexedDB, false - з localStorage
             animationPaused: false, //true - pulse-анімація «гри дня» на паузі (animation-play-state)
+            storageReady: false, //true - дані зі сховища вже завантажені
+            currentPage: '',     //поточна «сторінка»: home / owned / game / not-found
+            currentPath: '/',    //поточний шлях з location.hash
+            currentGameId: '',   //параметр :id маршруту «/games/:id»
             newGame: {
                 title: '',
                 minPlayers: null,
@@ -102,8 +163,21 @@ const app = Vue.createApp({
                 //Фільтр за жанром (активується кліком по жанру в GameCard)
                 const matchesGenre = !this.selectedGenre || game.genre === this.selectedGenre;
 
-                return matchesPlayers && matchesGenre;
+                //На сторінці «/owned» - лише ігри, що вже є в колекції
+                const matchesOwned = this.currentPage !== 'owned' || game.owned;
+
+                return matchesPlayers && matchesGenre && matchesOwned;
             });
+        },
+
+        //Список ігор показується на сторінках «/» та «/owned»
+        isListPage() {
+            return this.currentPage === 'home' || this.currentPage === 'owned';
+        },
+
+        //Гра для сторінки «/games/:id»: запис із даних сховища, ключ якого збігається з :id
+        currentGame() {
+            return this.games.find(game => String(game.id) === this.currentGameId) || null;
         },
 
         //«Гра дня» обирається з реальних даних каталогу (масив games з IndexedDB):
@@ -144,10 +218,55 @@ const app = Vue.createApp({
     },
 
     methods: {
+        //Роутер: бере шлях із location.hash, знаходить маршрут і викликає його view-функцію
+        render() {
+            const path = location.hash.slice(1) || '/';
+            this.currentPath = path;
+
+            const match = matchRoute(path);
+            if (match) {
+                this[match.view](match.params);
+            } else {
+                this.renderNotFound();
+            }
+            window.scrollTo(0, 0);
+
+            //Підсвічування активного пункту меню (меню знаходиться поза <main id="app">)
+            document.querySelectorAll('header nav a[data-link]').forEach(link => {
+                link.classList.toggle('active', link.getAttribute('href') === '#' + path);
+            });
+        },
+
+        //View-функції: кожна задає currentPage, і Vue прибирає з <main id="app"> попередню
+        //«сторінку» та рендерить нову (через v-if) з уже наявним компонентом GameCard
+
+        //«/» - повний список ігор із фільтрами та формою додавання
+        renderHome() {
+            this.currentPage = 'home';
+        },
+
+        //«/owned» - той самий список карток, відфільтрований за owned: true
+        renderOwned() {
+            this.currentPage = 'owned';
+        },
+
+        //«/games/:id» - картка однієї гри; id - ключ запису в сховищі "games"
+        renderGameDetail(params) {
+            this.currentGameId = params.id;
+            this.currentPage = 'game';
+        },
+
+        //Шлях, якого немає в таблиці маршрутів - сторінка «Не знайдено»
+        renderNotFound() {
+            this.currentPage = 'not-found';
+        },
+
         //Обробник події filter(genre) від дочірнього компонента GameCard
         filterByGenre(genre) {
             //Повторний клік по тому ж жанру скидає фільтр, інакше - встановлює новий
             this.selectedGenre = (this.selectedGenre === genre) ? '' : genre;
+            //Клік по жанру на сторінці гри - перехід до відфільтрованого списку
+            if (this.currentPage === 'game') navigate('/');
         },
 
         //Хук transition-group перед зникненням картки: фіксуємо її розмір і позицію,
@@ -204,6 +323,7 @@ const app = Vue.createApp({
             if (this.games.length === 0) {
                 await this.loadData();
             }
+            this.storageReady = true;
         },
 
         //Завантаження даних з API
@@ -304,6 +424,8 @@ const app = Vue.createApp({
                     this.games = this.games.filter(item => item.id !== id);
                 }
                 await this.refreshGames();
+                //Гру видалено зі сторінки «/games/:id» - повертаємось до списку
+                if (this.currentPage === 'game') navigate('/');
             } catch (error) {
                 console.error('Не вдалося видалити гру:', error);
                 this.dbError = 'Не вдалося видалити гру.';
@@ -352,6 +474,9 @@ const app = Vue.createApp({
     },
     //Первинне завантаження даних при монтуванні компонента
     mounted() {
+        //hashchange - перехід за посиланням та кнопки «назад»/«вперед» браузера
+        window.addEventListener('hashchange', this.render);
+        this.render(); //перша «сторінка» - за поточною адресою
         this.initStorage();
     }
 })

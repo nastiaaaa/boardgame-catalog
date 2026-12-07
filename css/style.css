@@ -488,3 +488,94 @@ form .checkbox-label input {
         transition: none;
     }
 }
+
+header nav a.active {
+    color: #05b3a4;
+    border-bottom: 3px solid #05b3a4;
+}
+
+.card-link {
+    color: inherit;
+    text-decoration: none;
+}
+
+.card-link:hover {
+    color: #05b3a4;
+    text-decoration: underline;
+}
+
+.game-of-day-info a {
+    text-decoration: none;
+}
+
+.game-of-day-info a:hover {
+    text-decoration: underline;
+    text-decoration-color: #ffc800;
+}
+
+.back-link {
+    display: inline-block;
+    color: #ffc800;
+    font-weight: bold;
+    font-size: 1.1rem;
+    text-decoration: none;
+    margin-bottom: 20px;
+}
+
+.back-link:hover {
+    text-decoration: underline;
+}
+
+.loading-text {
+    font-weight: bold;
+    color: #ffc800;
+    font-size: 1.2rem;
+}
+
+#game-detail .game-card {
+    max-width: 520px;
+    padding: 25px;
+}
+
+#game-detail .game-card h3 {
+    font-size: 2rem;
+}
+
+.game-details {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px 16px;
+    margin: 15px 0;
+    padding: 15px;
+    background-color: #f7f0fb;
+    border-radius: 8px;
+}
+
+.game-details dt {
+    font-weight: bold;
+    color: #6b2494;
+}
+
+.game-details dd {
+    margin: 0;
+}
+
+.not-found {
+    background-color: #ffffff;
+    color: #000000;
+    padding: 30px;
+    border-radius: 8px;
+    text-align: center;
+}
+
+.not-found h2 {
+    color: #6b2494;
+    margin-top: 0;
+}
+
+.btn-link {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 20px;
+    text-decoration: none;
+}

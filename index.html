@@ -15,16 +15,14 @@
         <h1>Каталог настільних ігор</h1>
         <nav>
             <ul>
-                <li><a href="#strategy">Стратегічні</a></li>
-                <li><a href="#family">Сімейні</a></li>
-                <li><a href="#card">Карткові</a></li>
-                <li><a href="#kids">Для дітей</a></li>
+                <li><a href="#/" data-link>Всі ігри</a></li>
+                <li><a href="#/owned" data-link>Моя колекція</a></li>
             </ul>
         </nav>
     </header>
 
     <main id="app">
-        <section id="filters">
+        <section id="filters" v-if="isListPage">
             <h2>Фільтри</h2>
             <form @submit.prevent id="filter-form">
                 <label for="player-filter">Кількість гравців:</label>
@@ -44,7 +42,7 @@
             </form>
         </section>
 
-        <section id="add-game-section">
+        <section id="add-game-section" v-if="currentPage === 'home'">
             <h2>Додати нову гру</h2>
             <form id="add-game-form" @submit.prevent="addGame">
                 <input type="text" v-model.trim="newGame.title" placeholder="Назва гри" required>
@@ -70,8 +68,8 @@
             </p>
         </section>
 
-        <section id="games-section">
-            <h2>Ігри</h2>
+        <section id="games-section" v-if="isListPage">
+            <h2>{{ currentPage === 'owned' ? 'Моя колекція' : 'Ігри' }}</h2>
             <p class="storage-info">Сховище даних: <strong>{{ storageLabel }}</strong></p>
 
             <p v-if="dbError" class="message message-error">{{ dbError }}</p>
@@ -94,7 +92,7 @@
             </p>
 
             <p v-if="gameOfDay && !isLoading" class="game-of-day-info">
-                🎲 Гра дня: <strong>{{ gameOfDay.title }}</strong>
+                🎲 Гра дня: <a :href="'#/games/' + gameOfDay.id" data-link><strong>{{ gameOfDay.title }}</strong></a>
                 <button type="button" class="btn-card btn-animation" @click="animationPaused = !animationPaused">
                     {{ animationPaused ? '▶ Увімкнути анімацію' : '⏸ Зупинити анімацію' }}
                 </button>
@@ -127,6 +125,41 @@
                     @delete="removeGame"
                 ></game-card>
             </transition-group>
+        </section>
+
+        <section id="game-detail" v-if="currentPage === 'game'">
+            <a href="#/" data-link class="back-link">← До списку ігор</a>
+
+            <p v-if="!storageReady" class="loading-text">Завантаження даних...</p>
+
+            <game-card
+                v-else-if="currentGame"
+                detailed
+                :id="currentGame.id"
+                :title="currentGame.title"
+                :min-players="currentGame.minPlayers"
+                :max-players="currentGame.maxPlayers"
+                :duration="currentGame.duration"
+                :genre="currentGame.genre"
+                :owned="currentGame.owned"
+                :completed="currentGame.completed"
+                @filter="filterByGenre"
+                @toggle-played="togglePlayed"
+                @toggle-owned="toggleOwned"
+                @delete="removeGame"
+            ></game-card>
+
+            <div v-else class="not-found">
+                <h2>Гру не знайдено</h2>
+                <p>У каталозі немає гри з id «{{ currentGameId }}».</p>
+                <a href="#/" data-link class="btn-filter btn-link">На головну</a>
+            </div>
+        </section>
+
+        <section id="not-found" class="not-found" v-if="currentPage === 'not-found'">
+            <h2>Сторінку не знайдено</h2>
+            <p>Адреси «{{ currentPath }}» немає в каталозі.</p>
+            <a href="#/" data-link class="btn-filter btn-link">На головну</a>
         </section>
     </main>
 
