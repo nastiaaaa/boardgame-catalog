@@ -1,0 +1,14 @@
+{
+  "name": "boardgame-catalog-server",
+  "version": "1.0.0",
+  "description": "Найпростіший локальний сервер каталогу настільних ігор: статичні файли застосунку та JSON API /api/games на вбудованому модулі http",
+  "main": "server.js",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs"
+}

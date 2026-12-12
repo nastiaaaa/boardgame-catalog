@@ -2,8 +2,10 @@
 // без Babel та кроку збірки, а директиви v-for та $emit роблять код шаблонів 
 // максимально лаконічним і зрозумілим.
 
-//URL ендпоінта
-const API_URL = 'https://jsonplaceholder.typicode.com/todos?userId=1';
+//URL ендпоінта: власний локальний сервер (server/server.js) замість зовнішнього JSONPlaceholder.
+//Відносна адреса - запит іде на той самий origin (http://localhost:3000), з якого сервер
+//роздає і сам застосунок, тому браузер не блокує запит і CORS-заголовки не потрібні
+const API_URL = '/api/games';
 
 //Таблиця маршрутів SPA. Обрано hash-based роутинг: шлях зберігається після # (index.html#/games/3),
 //тому застосунок працює без налаштування сервера, а F5 на будь-якій «сторінці» не дає 404.
@@ -281,7 +283,7 @@ const app = Vue.createApp({
             el.style.top = `${pos.top}px`;
         },
 
-        //Сортування: щойно додані ігри - зверху, ігри з API - за id
+        //Сортування: щойно додані ігри - зверху, ігри з сервера - за id
         sortGames(items) {
             return items.slice().sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0) || a.id - b.id);
         },
@@ -319,14 +321,14 @@ const app = Vue.createApp({
                 this.games = this.sortGames(loadFromLocalStorage().map(normalizeGame));
             }
 
-            //Перший запуск: сховище порожнє - завантажуємо стартовий список з API
+            //Перший запуск: сховище порожнє - завантажуємо стартовий список з локального сервера (GET /api/games)
             if (this.games.length === 0) {
                 await this.loadData();
             }
             this.storageReady = true;
         },
 
-        //Завантаження даних з API
+        //Завантаження даних з власного API (async/await + response.ok + try/catch, як у практикумі 9)
         async loadData() {
             this.isLoading = true;
             this.apiError = '';
@@ -338,22 +340,11 @@ const app = Vue.createApp({
                 }
 
                 const data = await response.json();
-                const sampleGenres = ['Стратегічна', 'Сімейна', 'Карткова', 'Дитяча', 'Паті-гейм'];
-                const sampleDurations = [30, 45, 60, 90, 120];
 
-                //Кожен об'єкт отримує унікальний id для :key у v-for
-                const apiGames = data.map((item, index) => ({
-                    id: item.id,
-                    title: item.title,
-                    completed: item.completed,
-                    minPlayers: 2,
-                    maxPlayers: 4,
-                    duration: sampleDurations[index % sampleDurations.length],
-                    owned: index % 2 === 0,
-                    //Призначення різноманітних жанрів для зручної перевірки фільтрації за жанром
-                    genre: sampleGenres[index % sampleGenres.length],
-                    addedAt: 0
-                }));
+                //Сервер одразу віддає ігри у формі домену (title, minPlayers/maxPlayers, duration,
+                //genre, owned, completed), тому вигадувати поля, як для JSONPlaceholder, вже не треба -
+                //лише приводимо запис до повної моделі. id з сервера - ключ для :key у v-for та IndexedDB
+                const apiGames = data.map(item => normalizeGame({ ...item, addedAt: 0 }));
 
                 //Додаємо лише ті ігри, яких ще немає в сховищі
                 const existingIds = new Set(this.games.map(game => game.id));
@@ -366,7 +357,8 @@ const app = Vue.createApp({
                 }
                 await this.refreshGames();
             } catch (error) {
-                this.apiError = 'Не вдалося завантажити ігри. Перевірте з\'єднання з інтернетом або спробуйте пізніше.';
+                this.apiError = 'Не вдалося завантажити ігри з сервера. Перевірте, чи запущено ' +
+                    'локальний сервер (npm start), і спробуйте пізніше.';
                 console.error('Деталі помилки:', error);
             } finally {
                 this.isLoading = false;

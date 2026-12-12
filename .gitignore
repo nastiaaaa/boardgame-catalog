@@ -1,3 +1,7 @@
 .vscode/
 .DS_Store
 .vs/
+
+# Залежності та журнали npm
+node_modules/
+npm-debug.log*
