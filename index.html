@@ -3,10 +3,23 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!--Content Security Policy - другий рубіж захисту від XSS: навіть якщо рядок з HTML потрапить
+        в innerHTML, inline-обробники (onerror, onclick) та inline <script> не виконаються, бо в
+        script-src немає 'unsafe-inline'. Скрипти - лише власні ('self') та Vue з unpkg.com.
+        'unsafe-eval' потрібен, бо Vue компілює шаблони прямо в браузері (new Function);
+        позбутися його можна лише збіркою з попередньо скомпільованими шаблонами.
+        CSP задано через <meta>, щоб він працював і на статичному хостингу (GitHub Pages)-->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://unpkg.com 'unsafe-eval'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
     <title>Каталог настільних ігор</title>
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@800&family=Fredoka:wght@600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/style.css">
-    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!--Vue з CDN: точна версія замість «vue@3» (інакше unpkg щоразу віддає найновішу 3.x) та
+        integrity (SRI) - браузер перевіряє хеш файлу і не виконає скрипт, якщо його підмінили.
+        Сторонній скрипт має повний доступ до сторінки, localStorage та IndexedDB.
+        crossorigin="anonymous" обов'язковий для SRI на іншому домені-->
+    <script src="https://unpkg.com/vue@3.5.47/dist/vue.global.js"
+            integrity="sha384-GVe4nTQ7hcnV3m/dgZcoI/DjXkOagdwN+C54k9X65ss/CvXj9J8hf3HrERQYEaQj"
+            crossorigin="anonymous"></script>
     <script src="db.js" defer></script>
     <script src="script.js" defer></script>
 </head>
@@ -45,7 +58,8 @@
         <section id="add-game-section" v-if="currentPage === 'home'">
             <h2>Додати нову гру</h2>
             <form id="add-game-form" @submit.prevent="addGame">
-                <input type="text" v-model.trim="newGame.title" placeholder="Назва гри" required>
+                <!--maxlength - обмеження довжини назви (та сама межа MAX_TITLE_LENGTH перевіряється в db.js)-->
+                <input type="text" v-model.trim="newGame.title" placeholder="Назва гри" maxlength="60" required>
                 <input type="number" v-model.number="newGame.minPlayers" placeholder="Мін. гравців" min="1" required>
                 <input type="number" v-model.number="newGame.maxPlayers" placeholder="Макс. гравців" min="1" required>
                 <input type="number" v-model.number="newGame.duration" placeholder="Тривалість, хв" min="1">
@@ -63,7 +77,8 @@
                 </label>
                 <button type="submit" class="btn-filter">Додати</button>
             </form>
-            <p v-if="formError" style="color: #ff3333; font-weight: bold; margin-top: 10px;">
+            <!--Стилі винесено в CSS: CSP без 'unsafe-inline' у style-src блокує атрибут style="..."-->
+            <p v-if="formError" class="form-error">
                 {{ formError }}
             </p>
         </section>
@@ -75,15 +90,15 @@
             <p v-if="dbError" class="message message-error">{{ dbError }}</p>
             <p v-if="infoMessage" class="message message-info">{{ infoMessage }}</p>
 
-            <button @click="loadData" :disabled="isLoading" class="btn-filter" style="margin-bottom: 15px;">
+            <button @click="loadData" :disabled="isLoading" class="btn-filter btn-refresh">
                 Оновити дані
             </button>
-            
-            <p v-if="isLoading" style="font-weight: bold; color: #ffc800; font-size: 1.2rem;">
+
+            <p v-if="isLoading" class="loading-status">
                 Завантаження даних...
             </p>
-            
-            <p v-if="apiError" style="color: #ff3333; font-weight: bold; font-size: 1.2rem; background: #fff; padding: 10px; border-radius: 8px; border: 2px solid #ff3333;">
+
+            <p v-if="apiError" class="message message-error api-error">
                 {{ apiError }}
             </p>
 

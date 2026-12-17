@@ -29,6 +29,18 @@ const MIME_TYPES = {
     '.ico': 'image/x-icon'
 };
 
+//Заголовки безпеки для кожної відповіді (практикум 15):
+//X-Content-Type-Options: nosniff - браузер не «вгадує» тип файлу (JSON чи .txt не виконається як HTML/JS);
+//X-Frame-Options та frame-ancestors - сторінку не можна вбудувати в чужий <iframe> (захист від clickjacking),
+//цю директиву CSP неможливо задати через <meta>, тому вона тут; решта CSP - у <meta> в index.html;
+//Referrer-Policy - на сторонні сайти (Google Fonts, unpkg) передається лише origin, без шляху й хешу
+function setSecurityHeaders(res) {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+}
+
 //Відповідь у форматі JSON з потрібним статус-кодом і заголовком Content-Type
 function sendJson(res, status, data) {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -91,6 +103,7 @@ function serveStatic(pathname, res) {
 const server = http.createServer((req, res) => {
     //Журнал запитів у терміналі: метод, адреса і статус-код відповіді
     res.on('finish', () => console.log(`${req.method} ${req.url} -> ${res.statusCode}`));
+    setSecurityHeaders(res);
 
     try {
         //Сервер лише віддає дані, тому підтримує тільки GET

@@ -314,6 +314,28 @@ footer {
     border: 2px solid #05b3a4;
 }
 
+/*Колишні inline-стилі з index.html: Content Security Policy без 'unsafe-inline'
+  у style-src не дозволяє атрибут style="...", тому вони перенесені в класи*/
+.api-error {
+    font-size: 1.2rem;
+}
+
+.form-error {
+    color: #ff3333;
+    font-weight: bold;
+    margin-top: 10px;
+}
+
+.btn-refresh {
+    margin-bottom: 15px;
+}
+
+.loading-status {
+    font-weight: bold;
+    color: #ffc800;
+    font-size: 1.2rem;
+}
+
 .checkbox-label {
     display: flex;
     align-items: center;

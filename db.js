@@ -159,16 +159,29 @@ async function migrateFromLocalStorage() {
     return 0;
 }
 
+//Максимальна довжина текстових полів (та сама межа, що й maxlength у формі index.html)
+const MAX_TITLE_LENGTH = 60;
+const MAX_GENRE_LENGTH = 30;
+
+//Обрізає текстове поле до допустимої довжини. Дані в localStorage та IndexedDB може змінити
+//будь-який скрипт на сторінці чи сам користувач через DevTools, тому довжина перевіряється
+//не лише у формі, а й під час читання зі сховища. Від XSS це не захищає (короткий рядок теж
+//може містити HTML) - від XSS захищає лише виведення через {{ }} / textContent
+function limitText(value, maxLength, fallback) {
+    const text = String(value ?? '').trim().slice(0, maxLength);
+    return text || fallback;
+}
+
 //Приводить запис до повної моделі (старі дані з localStorage могли
 //не мати нових полів duration/owned/addedAt)
 function normalizeGame(game) {
     return {
         id: game.id,
-        title: String(game.title ?? 'Без назви'),
+        title: limitText(game.title, MAX_TITLE_LENGTH, 'Без назви'),
         minPlayers: Number(game.minPlayers) || 1,
         maxPlayers: Number(game.maxPlayers) || Number(game.minPlayers) || 1,
         duration: Number(game.duration) || 0,
-        genre: String(game.genre ?? ''),
+        genre: limitText(game.genre, MAX_GENRE_LENGTH, ''),
         owned: Boolean(game.owned),
         completed: Boolean(game.completed),
         addedAt: Number(game.addedAt) || 0
